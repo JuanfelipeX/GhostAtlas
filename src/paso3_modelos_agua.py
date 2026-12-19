@@ -1,24 +1,25 @@
-"""Paso 3 — Modelos de detección de agua y sus métricas.
-
-Compara 6 modelos sobre píxeles etiquetados a mano (Sen1Floods11):
-  ndwi_0      NDWI > 0                         (sin aprendizaje, umbral físico)
-  mndwi_0     MNDWI > 0                        (sin aprendizaje)
-  otsu_ndwi   umbral de Otsu por imagen        (minimiza varianza intra-clase)
-  kmeans      K-means k=2 por imagen           (no supervisado)
-  logistica   regresión logística balanceada   (supervisado, pérdida convexa)
-  rf          random forest                    (supervisado, no lineal)
-
-Validación:
-  1) leave-one-event-out sobre los eventos de entrenamiento (cada inundación es un bloque espacial)
-  2) prueba final en Bolivia: evento que ningún modelo vio
+"""Paso 3 — Modelos de detección de agua, entrenados y evaluados paso a paso.
 
 Uso:  python src/paso3_modelos_agua.py
-Salida: data/models/ (métricas CSV/JSON, gráfico, modelos .joblib)
+      (en VS Code, cada bloque "# %%" se puede correr por separado con Shift+Enter)
+
+Etapas:
+  3.1 Datos            qué recortes hay y cómo se reparten las etiquetas
+  3.2 División         prueba = Bolivia completo; validación cruzada dejando un evento fuera
+  3.3 Características  qué ve el modelo en cada píxel (ejemplo gráfico)
+  3.4 Muestras         píxeles balanceados para entrenar
+  3.5 Validación cruzada  entrenar sin un evento, predecir ese evento; repetir con cada evento
+  3.6 Umbral y métricas de validación (con intervalos de confianza)
+  3.7 Entrenamiento final y prueba en Bolivia (evento nunca visto)
+  3.8 Guardar modelos y resumen
+
+Funciones en src/modelos_agua.py · metodología en docs/metodologia_modelos.md
+Salida: data/models/
 """
+# %% 0. Configuración
 import json
 import sys
-import urllib.parse
-import urllib.request
+import time
 from pathlib import Path
 
 import joblib
@@ -27,260 +28,219 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import rasterio
 import yaml
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 
-ROOT = Path(__file__).resolve().parent.parent
-FEATURES = ["blue", "green", "red", "nir", "swir16", "ndwi", "mndwi"]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import modelos_agua as ma
 
-
-# =========================================================================== datos
-def listar(prefijo):
-    items, token = [], None
-    while True:
-        q = {"prefix": prefijo, "maxResults": 1000}
-        if token:
-            q["pageToken"] = token
-        r = json.load(urllib.request.urlopen(
-            "https://storage.googleapis.com/storage/v1/b/sen1floods11/o?" + urllib.parse.urlencode(q), timeout=60))
-        items += [i["name"].rsplit("/", 1)[-1] for i in r.get("items", [])]
-        token = r.get("nextPageToken")
-        if not token:
-            return items
+sys.stdout.reconfigure(encoding="utf-8")
+ROOT = ma.ROOT
+cfg = yaml.safe_load((ROOT / "config" / "satelite.yaml").read_text(encoding="utf-8"))["modelos"]
+OUT = ROOT / cfg["salida"]
+OUT.mkdir(parents=True, exist_ok=True)
+SEMILLA = cfg["etiquetas"]["semilla"]
+VENTANA = cfg["ventana_contexto"]
+BINS = cfg["bins_umbral"]
+BETA = cfg["beta_f"]
+MODELOS = cfg["modelos_a_comparar"]
+pd.set_option("display.width", 160)
+T0 = time.time()
 
 
-def descargar_etiquetas(cfg):
-    e = cfg["etiquetas"]
-    cache = ROOT / e["cache"]
-    cache.mkdir(parents=True, exist_ok=True)
-    nombres = listar("v1.1/data/flood_events/HandLabeled/S2Hand/")
-    ids = pd.Series([n.replace("_S2Hand.tif", "") for n in nombres])
-    eventos = ids.str.split("_").str[0]
-    rng = np.random.default_rng(e["semilla"])
-    elegidos = []
-    for ev, grupo in ids.groupby(eventos):
-        g = list(grupo)
-        if ev != e["evento_prueba"] and e["max_recortes_por_evento"]:
-            g = list(rng.choice(g, size=min(len(g), e["max_recortes_por_evento"]), replace=False))
-        elegidos += g
-    for i, cid in enumerate(sorted(elegidos), 1):
-        for carpeta, sufijo in (("S2Hand", "S2Hand"), ("LabelHand", "LabelHand")):
-            destino = cache / f"{cid}_{sufijo}.tif"
-            if not destino.exists():
-                urllib.request.urlretrieve(f"{e['url_base']}/{carpeta}/{cid}_{sufijo}.tif", destino)
-        if i % 25 == 0 or i == len(elegidos):
-            print(f"   etiquetas: {i}/{len(elegidos)} recortes")
-    return sorted(elegidos)
+def titulo(txt):
+    print(f"\n{'=' * 78}\n{txt}  ({time.time() - T0:.0f} s)\n{'=' * 78}")
 
 
-def indice(a, b):
-    with np.errstate(divide="ignore", invalid="ignore"):
-        return (a - b) / (a + b)
+def umbral_por_defecto(spec):
+    """Umbral antes de aprenderlo: el fijo del modelo, 0 para índices o 0,5 para probabilidades."""
+    if spec["umbral"] is not None:
+        return spec["umbral"]
+    return 0.0 if spec["tipo"] == "regla" else 0.5
 
 
-def leer_recorte(cfg, cid):
-    cache = ROOT / cfg["etiquetas"]["cache"]
-    with rasterio.open(cache / f"{cid}_S2Hand.tif") as src:
-        x = src.read().astype(np.float32) / cfg["escala_s1f11"]
-    with rasterio.open(cache / f"{cid}_LabelHand.tif") as src:
-        y = src.read(1)
-    capas = {n: x[i] for n, i in cfg["bandas_s1f11"].items()}
-    capas["ndwi"] = indice(capas["green"], capas["nir"])
-    capas["mndwi"] = indice(capas["green"], capas["swir16"])
-    X = np.stack([capas[f] for f in FEATURES], axis=-1).reshape(-1, len(FEATURES))
-    y = y.reshape(-1)
-    valido = (y >= 0) & np.isfinite(X).all(axis=1) & (X[:, 1] > 0)   # -1 = sin etiqueta
-    return X, y, valido
+# %% 3.1 Datos: qué recortes hay y cómo se reparten las etiquetas
+titulo("3.1 DATOS — Sen1Floods11, recortes Sentinel-2 etiquetados a mano")
+recortes = ma.elegir_recortes(cfg, ma.listar_recortes(cfg))
+nuevos = ma.descargar_recortes(cfg, recortes["id"])
+print(f"{len(recortes)} recortes de 512×512 px (10 m) · {nuevos} archivos descargados ahora")
+inv = ma.inventario(cfg, recortes)
+inv.to_csv(OUT / "inventario_recortes.csv", index=False)
+print("Etiqueta de cada píxel: 1 agua · 0 no agua · -1 sin etiqueta (nube o fuera de lo revisado)")
+print(f"Píxeles etiquetados: {inv['px_etiquetados'].sum():,} · agua: {inv['px_agua'].sum():,} "
+      f"({100 * inv['px_agua'].sum() / inv['px_etiquetados'].sum():.1f} %)")
+print(f"Recortes sin ningún píxel de agua: {(inv['px_agua'] == 0).sum()}")
+
+# %% 3.2 División por evento
+titulo("3.2 DIVISIÓN — por evento de inundación, nunca por píxel")
+inv = ma.dividir_por_evento(inv, cfg["etiquetas"]["evento_prueba"])
+tabla = inv.groupby(["conjunto", "evento"]).agg(
+    recortes=("id", "size"), px_etiquetados=("px_etiquetados", "sum"), px_agua=("px_agua", "sum"),
+    recortes_sin_agua=("px_agua", lambda s: int((s == 0).sum())))
+tabla["pct_agua"] = (100 * tabla["px_agua"] / tabla["px_etiquetados"]).round(1)
+print(tabla.to_string())
+tabla.to_csv(OUT / "division_por_evento.csv")
+EVENTOS_CV = sorted(inv.loc[inv["conjunto"] == "entrenamiento", "evento"].unique())
+print(f"\nValidación cruzada: {len(EVENTOS_CV)} pliegues (uno por evento). "
+      f"Prueba final: {cfg['etiquetas']['evento_prueba']} (no se usa para nada hasta 3.7)")
+
+# %% 3.3 Características: qué ve el modelo en cada píxel
+titulo("3.3 CARACTERÍSTICAS — lo que entra al modelo por cada píxel")
+pix, ctx = ma.nombres_caracteristicas(VENTANA)
+print(f"Del píxel ({len(pix)}): {', '.join(pix)}")
+print(f"De su vecindario {VENTANA}×{VENTANA} ({len(ctx)}): {', '.join(ctx)}")
+ej = inv[(inv["conjunto"] == "entrenamiento") & inv["pct_agua"].between(20, 50)].sort_values("pct_etiquetado").iloc[-1]
+capas, y = ma.cargar_recorte(cfg, ej["id"])
+v = ma.mascara_valida(capas)
+F, nombres = ma.calcular_caracteristicas(capas, v, VENTANA)
 
 
-# =========================================================================== modelos por imagen
-def otsu(v, bins=256):
-    """Umbral que minimiza la varianza intra-clase: w0·σ0² + w1·σ1² (búsqueda exhaustiva = mínimo global)."""
-    v = v[np.isfinite(v)]
-    hist, bordes = np.histogram(v, bins=bins, range=(-1, 1))
-    p = hist / hist.sum()
-    centros = (bordes[:-1] + bordes[1:]) / 2
-    w0 = np.cumsum(p); w1 = 1 - w0
-    m0 = np.cumsum(p * centros) / np.where(w0 > 0, w0, 1)
-    mt = (p * centros).sum()
-    m1 = (mt - w0 * m0) / np.where(w1 > 0, w1, 1)
-    entre = w0 * w1 * (m0 - m1) ** 2        # maximizar varianza entre clases ≡ minimizar intra-clase
-    return centros[np.argmax(entre)]
+def a_imagen(col):
+    img = np.full(v.shape, np.nan, np.float32)
+    img[v] = F[:, nombres.index(col)]
+    return img
 
 
-def kmeans(Z, k=2, n_init=5, max_iter=100, semilla=42, muestra=200_000):
-    """K-means de Lloyd en NumPy (sklearn.cluster está bloqueado por la política de Windows).
-    Minimiza J = Σ ||x − μ_c(x)||². J baja en cada iteración, pero puede quedar en un mínimo
-    local según el inicio: se repite n_init veces (inicio k-means++) y se queda el menor J."""
-    rng = np.random.default_rng(semilla)
-    S = Z[rng.choice(len(Z), size=min(len(Z), muestra), replace=False)]
-    mejor_J, mejor_mu = np.inf, None
-    for _ in range(n_init):
-        mu = S[[rng.integers(len(S))]]
-        for _ in range(1, k):                                   # k-means++
-            d2 = ((S[:, None, :] - mu[None]) ** 2).sum(-1).min(1)
-            mu = np.vstack([mu, S[rng.choice(len(S), p=d2 / d2.sum())]])
-        for _ in range(max_iter):
-            asign = ((S[:, None, :] - mu[None]) ** 2).sum(-1).argmin(1)          # paso 1: asignar
-            nuevo = np.array([S[asign == c].mean(0) if (asign == c).any() else mu[c] for c in range(k)])
-            if np.allclose(nuevo, mu):
-                break
-            mu = nuevo                                                          # paso 2: recalcular
-        J = ((S - mu[asign]) ** 2).sum()
-        if J < mejor_J:
-            mejor_J, mejor_mu = J, mu
-    etiquetas = np.concatenate([((Z[i:i + 500_000, None, :] - mejor_mu[None]) ** 2).sum(-1).argmin(1)
-                                for i in range(0, len(Z), 500_000)])
-    return etiquetas, mejor_mu
+rgb = np.dstack([capas["red"], capas["green"], capas["blue"]])
+rgb = np.nan_to_num(np.clip(rgb / np.nanpercentile(rgb, 98), 0, 1))
+fig, ax = plt.subplots(2, 3, figsize=(15, 10))
+ax[0, 0].imshow(rgb); ax[0, 0].set_title(f"Color real · {ej['id']}")
+ax[0, 1].imshow(np.ma.masked_less(y, 0), cmap="Blues", vmin=0, vmax=1)
+ax[0, 1].set_title("Etiqueta a mano (azul = agua, blanco = sin etiqueta)")
+for a, col, cm, lim in [(ax[0, 2], "ndwi", "RdBu", (-0.6, 0.6)), (ax[1, 0], "mndwi", "RdBu", (-0.6, 0.6)),
+                        (ax[1, 1], f"ndwi_media{VENTANA}", "RdBu", (-0.6, 0.6)), (ax[1, 2], f"ndwi_desv{VENTANA}", "magma", (0, 0.3))]:
+    im = a.imshow(a_imagen(col), cmap=cm, vmin=lim[0], vmax=lim[1]); a.set_title(col); fig.colorbar(im, ax=a, fraction=0.046)
+for a in ax.flat:
+    a.set_xticks([]); a.set_yticks([])
+fig.suptitle("GHOST ATLAS · Características de un recorte de entrenamiento")
+fig.tight_layout(); fig.savefig(OUT / "ejemplo_caracteristicas.png", dpi=90); plt.close(fig)
+print(f"Ejemplo guardado: {OUT / 'ejemplo_caracteristicas.png'}")
 
+# %% 3.4 Muestras de entrenamiento balanceadas
+titulo("3.4 MUESTRAS — píxeles balanceados agua / no agua por recorte")
+muestras = ma.muestrear_pixeles(cfg, inv, cfg["pixeles_por_clase_y_recorte"], VENTANA, SEMILLA)
+muestras.to_parquet(OUT / "muestras_entrenamiento.parquet", index=False)
+NOMBRES = [c for c in muestras.columns if c not in ("agua", "evento", "recorte")]
+resumen_m = muestras.groupby("evento")["agua"].agg(pixeles="size", agua="sum")
+resumen_m["pct_agua"] = (100 * resumen_m["agua"] / resumen_m["pixeles"]).round(1)
+print(resumen_m.to_string())
+print(f"Total: {len(muestras):,} píxeles · {muestras['agua'].mean() * 100:.1f} % agua (en la realidad ~11 %)")
 
-def kmeans_agua(X, semilla):
-    """K-means k=2 sobre (NDWI, MNDWI); el grupo con NDWI medio más alto es agua."""
-    etiquetas, mu = kmeans(X[:, [5, 6]], semilla=semilla)
-    return etiquetas == np.argmax(mu[:, 0])
-
-
-# =========================================================================== métricas
-def metricas(y, p, beta=2):
-    y = y.astype(bool); p = p.astype(bool)
-    tp = int((y & p).sum()); fp = int((~y & p).sum()); fn = int((y & ~p).sum()); tn = int((~y & ~p).sum())
-    n = tp + fp + fn + tn
-    prec = tp / (tp + fp) if tp + fp else 0.0
-    rec = tp / (tp + fn) if tp + fn else 0.0
-    f1 = 2 * prec * rec / (prec + rec) if prec + rec else 0.0
-    fb = (1 + beta**2) * prec * rec / (beta**2 * prec + rec) if prec + rec else 0.0
-    oa = (tp + tn) / n
-    pe = ((tp + fp) * (tp + fn) + (fn + tn) * (fp + tn)) / n**2      # acuerdo esperado por azar
-    den = np.sqrt(float(tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
-    return {"TP": tp, "FP": fp, "FN": fn, "TN": tn,
-            "precision": prec, "recall": rec, "F1": f1, f"F{beta}": fb,
-            "IoU": tp / (tp + fp + fn) if tp + fp + fn else 0.0,
-            "exactitud_global": oa, "kappa": (oa - pe) / (1 - pe) if pe < 1 else 0.0,
-            "MCC": (tp * tn - fp * fn) / den if den else 0.0,
-            "error_area_pct": 100 * ((tp + fp) - (tp + fn)) / (tp + fn) if tp + fn else np.nan}
-
-
-# =========================================================================== experimento
-def predecir_sin_entrenar(nombre, X, semilla):
-    if nombre == "ndwi_0":
-        return X[:, 5] > 0
-    if nombre == "mndwi_0":
-        return X[:, 6] > 0
-    if nombre == "otsu_ndwi":
-        return X[:, 5] > otsu(X[:, 5])
-    if nombre == "kmeans":
-        return kmeans_agua(X, semilla)
-    raise ValueError(nombre)
-
-
-def crear_supervisados(cfg):
-    rf = cfg["random_forest"]
-    return {
-        # BCE + L2: convexa -> mínimo global único. class_weight compensa que el agua es minoría.
-        "logistica": make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", max_iter=500, C=1.0)),
-        "rf": RandomForestClassifier(class_weight="balanced_subsample", n_jobs=-1, random_state=cfg["etiquetas"]["semilla"], **rf),
-    }
-
-
-def evaluar(cfg, recortes, entrenar_en, probar_en, beta):
-    """Entrena supervisados en `entrenar_en`, evalúa todos los modelos en `probar_en` (acumulando la matriz)."""
-    rng = np.random.default_rng(cfg["etiquetas"]["semilla"])
-    Xs, ys = [], []
-    for cid in entrenar_en:
-        X, y, v = recortes[cid]
-        idx = np.flatnonzero(v)
-        idx = rng.choice(idx, size=min(len(idx), cfg["pixeles_por_recorte_entrenamiento"]), replace=False)
-        Xs.append(X[idx]); ys.append(y[idx])
-    Xtr, ytr = np.vstack(Xs), np.concatenate(ys)
-    sup = {n: m.fit(Xtr, ytr) for n, m in crear_supervisados(cfg).items()}
-
-    y_all, preds = [], {n: [] for n in ["ndwi_0", "mndwi_0", "otsu_ndwi", "kmeans", *sup]}
-    for cid in probar_en:
-        X, y, v = recortes[cid]
-        Xv, yv = X[v], y[v]
-        if len(yv) < 50:
+# %% 3.5 Validación cruzada dejando un evento fuera
+titulo("3.5 VALIDACIÓN CRUZADA — entrenar sin un evento y predecir ese evento")
+H_cv = {m: {} for m in MODELOS}                       # modelo -> recorte -> histograma (2, BINS)
+for ev in EVENTOS_CV:
+    entreno = muestras[muestras["evento"] != ev]
+    ajustados = {m: ma.entrenar(m, cfg, entreno, NOMBRES, VENTANA) for m in MODELOS}
+    for cid in inv.loc[inv["pliegue"] == ev, "id"]:
+        capas, y = ma.cargar_recorte(cfg, cid)
+        v = ma.mascara_valida(capas, y)
+        if v.sum() < 100:
             continue
-        y_all.append(yv)
-        for n in ["ndwi_0", "mndwi_0", "otsu_ndwi", "kmeans"]:
-            preds[n].append(predecir_sin_entrenar(n, Xv, cfg["etiquetas"]["semilla"]))
-        for n, m in sup.items():
-            preds[n].append(m.predict(Xv).astype(bool))
-    y_all = np.concatenate(y_all)
-    return {n: metricas(y_all, np.concatenate(p), beta) for n, p in preds.items()}, sup
+        F, nombres = ma.calcular_caracteristicas(capas, v, VENTANA)
+        for m in MODELOS:
+            s = ma.puntajes(m, ajustados[m], F, nombres, VENTANA, SEMILLA)
+            H_cv[m][cid] = ma.histograma(s, y[v], ma.CATALOGO[m]["rango"], BINS)
+    # IoU del pliegue con el umbral por defecto (fijo, o 0,5 en probabilidades), solo como seguimiento
+    fila = []
+    for m in MODELOS:
+        spec = ma.CATALOGO[m]
+        k = ma.indice_umbral(umbral_por_defecto(spec), spec["rango"], BINS)
+        h = sum(H_cv[m][c] for c in inv.loc[inv["pliegue"] == ev, "id"] if c in H_cv[m])
+        tp, fp, fn, _ = (x[k] for x in ma.confusion_por_umbral(h))
+        fila.append(f"{m}={tp / max(tp + fp + fn, 1):.2f}")
+    print(f"  {ev:10s} IoU: " + "  ".join(fila))
 
+# %% 3.6 Umbral y métricas de validación
+titulo("3.6 UMBRAL Y MÉTRICAS DE VALIDACIÓN (predicciones fuera de pliegue)")
+recortes_cv = sorted(set.intersection(*(set(H_cv[m]) for m in MODELOS)))
+umbrales, filas_cv, filas_ev, conf_cv = {}, [], [], {}
+for m in MODELOS:
+    spec = ma.CATALOGO[m]
+    Hm = np.stack([H_cv[m][c] for c in recortes_cv])           # (n_recortes, 2, BINS)
+    if spec["umbral"] is None:
+        u, k = ma.elegir_umbral(Hm.sum(0), spec["rango"], BINS, cfg["criterio_umbral"])
+    else:
+        u, k = spec["umbral"], ma.indice_umbral(spec["umbral"], spec["rango"], BINS)
+    umbrales[m] = {"umbral": round(u, 4), "k": k, "aprendido": spec["umbral"] is None}
+    conf_cv[m] = ma.confusion_recortes(Hm, k)
+    filas_cv.append({"modelo": m, "tipo": spec["tipo"], "umbral": round(u, 3), **ma.metricas(*conf_cv[m].sum(0), BETA)})
+    eventos = np.array([c.split("_")[0] for c in recortes_cv])
+    for ev in EVENTOS_CV:
+        filas_ev.append({"modelo": m, "evento": ev, **ma.metricas(*conf_cv[m][eventos == ev].sum(0), BETA)})
+boot_cv = ma.bootstrap_por_recorte(conf_cv, cfg["bootstrap"], SEMILLA)
+cv = pd.DataFrame(filas_cv).set_index("modelo")
+cv["IoU_ic95_inf"] = boot_cv.quantile(0.025); cv["IoU_ic95_sup"] = boot_cv.quantile(0.975)
+por_ev = pd.DataFrame(filas_ev)
+cv["IoU_media_eventos"] = por_ev.groupby("modelo")["IoU"].mean()
+cv["IoU_desv_eventos"] = por_ev.groupby("modelo")["IoU"].std()
+cv = cv.sort_values("IoU", ascending=False)
+cv.to_csv(OUT / "metricas_validacion_cruzada.csv"); por_ev.to_csv(OUT / "metricas_validacion_por_evento.csv", index=False)
+cols = ["tipo", "umbral", "IoU", "IoU_ic95_inf", "IoU_ic95_sup", "IoU_media_eventos", "IoU_desv_eventos",
+        f"F{BETA}", "precision", "recall", "MCC", "error_area_pct"]
+print(cv[cols].round(3).to_string())
+MEJOR = cv.index[0]
+print(f"\nModelo elegido por validación cruzada: {MEJOR}  (la prueba en Bolivia NO participa en esta elección)")
+print("IoU por evento (filas = evento retirado):")
+print(por_ev.pivot(index="evento", columns="modelo", values="IoU")[list(cv.index)].round(2).to_string())
 
-def main():
-    sys.stdout.reconfigure(encoding="utf-8")
-    cfg = yaml.safe_load((ROOT / "config" / "satelite.yaml").read_text(encoding="utf-8"))["modelos"]
-    beta = cfg["beta_f"]
-    out = ROOT / cfg["salida"]
-    out.mkdir(parents=True, exist_ok=True)
+# %% 3.7 Entrenamiento final y prueba en Bolivia
+titulo(f"3.7 PRUEBA FINAL — {cfg['etiquetas']['evento_prueba']} (evento nunca visto)")
+finales = {m: ma.entrenar(m, cfg, muestras, NOMBRES, VENTANA) for m in MODELOS}
+H_te = {m: [] for m in MODELOS}
+for cid in inv.loc[inv["conjunto"] == "prueba", "id"]:
+    capas, y = ma.cargar_recorte(cfg, cid)
+    v = ma.mascara_valida(capas, y)
+    if v.sum() < 100:
+        continue
+    F, nombres = ma.calcular_caracteristicas(capas, v, VENTANA)
+    for m in MODELOS:
+        H_te[m].append(ma.histograma(ma.puntajes(m, finales[m], F, nombres, VENTANA, SEMILLA), y[v], ma.CATALOGO[m]["rango"], BINS))
+conf_te = {m: ma.confusion_recortes(np.stack(H_te[m]), umbrales[m]["k"]) for m in MODELOS}
+boot_te = ma.bootstrap_por_recorte(conf_te, cfg["bootstrap"], SEMILLA)
+te = pd.DataFrame([{"modelo": m, "umbral": umbrales[m]["umbral"], **ma.metricas(*conf_te[m].sum(0), BETA)} for m in MODELOS]).set_index("modelo")
+te["IoU_ic95_inf"] = boot_te.quantile(0.025); te["IoU_ic95_sup"] = boot_te.quantile(0.975)
+dif = boot_te.sub(boot_te[MEJOR], axis=0)
+te[f"P(mejor_que_{MEJOR})"] = (dif > 0).mean()
+te = te.loc[cv.index]
+te.to_csv(OUT / "metricas_prueba.csv")
+print(te[["umbral", "IoU", "IoU_ic95_inf", "IoU_ic95_sup", f"F{BETA}", "precision", "recall", "MCC",
+          "exactitud_global", "error_area_pct", f"P(mejor_que_{MEJOR})"]].round(3).to_string())
+c = te.loc[MEJOR]
+print(f"\nMatriz de confusión de {MEJOR} en la prueba (píxeles):")
+print(pd.DataFrame([[c["TP"], c["FN"]], [c["FP"], c["TN"]]], index=["real agua", "real no agua"],
+                   columns=["predicho agua", "predicho no agua"]).to_string())
 
-    print("1/4 Etiquetas Sen1Floods11")
-    ids = descargar_etiquetas(cfg)
-    recortes = {cid: leer_recorte(cfg, cid) for cid in ids}
-    evento = {cid: cid.split("_")[0] for cid in ids}
-    prueba = cfg["etiquetas"]["evento_prueba"]
-    entrenamiento = [c for c in ids if evento[c] != prueba]
-    eventos_tr = sorted({evento[c] for c in entrenamiento})
-    agua_pct = 100 * np.mean(np.concatenate([recortes[c][1][recortes[c][2]] for c in ids]))
-    print(f"   {len(ids)} recortes, {len(eventos_tr)} eventos de entrenamiento, prueba = {prueba}, agua = {agua_pct:.1f}% de píxeles")
+# gráfico: validación cruzada vs prueba, con intervalos
+orden = list(cv.index)[::-1]
+fig, ax = plt.subplots(figsize=(11, 6))
+yy = np.arange(len(orden))
+for desp, df, color, et in [(-0.2, cv, "#8aa4c8", "Validación cruzada (10 eventos)"), (0.2, te, "#1f5fa8", "Prueba Bolivia")]:
+    d = df.loc[orden]
+    ax.barh(yy + desp, d["IoU"], 0.4, color=color, label=et,
+            xerr=[d["IoU"] - d["IoU_ic95_inf"], d["IoU_ic95_sup"] - d["IoU"]], capsize=3)
+ax.set_yticks(yy, orden); ax.set_xlim(0, 1); ax.set_xlabel("IoU del agua (barra = IC 95 % por bootstrap de recortes)")
+ax.legend(loc="lower right"); ax.set_title("GHOST ATLAS · Modelos de agua")
+fig.tight_layout(); fig.savefig(OUT / "comparacion_modelos.png", dpi=100); plt.close(fig)
 
-    print("2/4 Validación cruzada leave-one-event-out")
-    filas = []
-    for ev in eventos_tr:
-        res, _ = evaluar(cfg, recortes, [c for c in entrenamiento if evento[c] != ev],
-                         [c for c in entrenamiento if evento[c] == ev], beta)
-        filas += [{"evento_validacion": ev, "modelo": n, **m} for n, m in res.items()]
-        print(f"   {ev:10s} IoU: " + " ".join(f"{n}={m['IoU']:.2f}" for n, m in res.items()))
-    cv = pd.DataFrame(filas)
-    cv.to_csv(out / "metricas_cv_por_evento.csv", index=False)
-    resumen_cv = cv.groupby("modelo")[["IoU", f"F{beta}", "precision", "recall", "kappa", "MCC", "error_area_pct"]] \
-                   .agg(["mean", "std"]).round(3)
-
-    print(f"3/4 Prueba final en {prueba} (no vista)")
-    test, sup = evaluar(cfg, recortes, entrenamiento, [c for c in ids if evento[c] == prueba], beta)
-    test_df = pd.DataFrame(test).T.reset_index(names="modelo")
-    test_df.to_csv(out / f"metricas_prueba_{prueba.lower()}.csv", index=False)
-    for n, m in sup.items():
-        joblib.dump(m, out / f"agua_{n}.joblib")
-    coef = sup["logistica"][-1].coef_[0]
-    pesos = dict(zip(FEATURES, np.round(coef, 3)))
-
-    print("4/4 Gráfico y resumen")
-    orden = test_df.sort_values("IoU")["modelo"]
-    fig, ax = plt.subplots(1, 2, figsize=(14, 5))
-    cvm = cv.groupby("modelo")["IoU"].agg(["mean", "std"]).loc[orden]
-    ax[0].barh(orden, cvm["mean"], xerr=cvm["std"], color="#8aa4c8")
-    ax[0].set_title("IoU validación cruzada por evento (media ± desv.)"); ax[0].set_xlim(0, 1)
-    t = test_df.set_index("modelo").loc[orden]
-    y = np.arange(len(orden))
-    ax[1].barh(y - 0.2, t["IoU"], 0.4, label="IoU", color="#1f5fa8")
-    ax[1].barh(y + 0.2, t[f"F{beta}"], 0.4, label=f"F{beta}", color="#e4572e")
-    ax[1].set_yticks(y, orden); ax[1].set_xlim(0, 1); ax[1].legend()
-    ax[1].set_title(f"Prueba en {prueba} (evento no visto)")
-    fig.suptitle("GHOST ATLAS · Modelos de agua")
-    fig.tight_layout(); fig.savefig(out / "comparacion_modelos.png", dpi=100)
-
-    mejor = test_df.sort_values(["IoU", f"F{beta}"], ascending=False).iloc[0]["modelo"]
-    resumen = {
-        "recortes": len(ids), "eventos_entrenamiento": eventos_tr, "evento_prueba": prueba,
-        "pct_pixeles_agua": round(agua_pct, 2), "mejor_modelo_prueba": mejor,
-        "prueba": test_df.set_index("modelo")[["IoU", f"F{beta}", "precision", "recall", "kappa", "MCC",
-                                                "exactitud_global", "error_area_pct"]].round(3).to_dict("index"),
-        "coeficientes_logistica_estandarizados": pesos,
-        "nota": "Sen1Floods11 S2 es L1C (techo de atmósfera); La Mojana es L2A (superficie): hay cambio de dominio.",
-    }
-    (out / "resumen_modelos.json").write_text(json.dumps(resumen, ensure_ascii=False, indent=2, default=float), encoding="utf-8")
-    print("\nValidación cruzada (media/desv):\n", resumen_cv.to_string())
-    print(f"\nPrueba en {prueba}:\n", test_df.set_index("modelo")[["IoU", f"F{beta}", "precision", "recall", "kappa", "MCC", "exactitud_global", "error_area_pct"]].round(3).to_string())
-    print("\nCoeficientes logística (estandarizados):", pesos)
-    print("Mejor modelo en prueba:", mejor)
-
-
-if __name__ == "__main__":
-    main()
+# %% 3.8 Guardar modelos y resumen
+titulo("3.8 GUARDAR")
+for m in MODELOS:
+    joblib.dump({"nombre": m, "estimador": finales[m], "umbral": umbrales[m]["umbral"], "ventana": VENTANA,
+                 "caracteristicas": NOMBRES}, OUT / f"agua_{m}.joblib")
+importancias = {}
+if "logistica" in finales:
+    importancias["logistica_coef_estandarizados"] = dict(zip(NOMBRES, np.round(finales["logistica"][-1].coef_[0], 3).tolist()))
+if "rf" in finales:
+    importancias["rf_importancia_impureza"] = dict(zip(NOMBRES, np.round(finales["rf"].feature_importances_, 3).tolist()))
+resumen = {
+    "recortes": len(inv), "eventos_validacion": EVENTOS_CV, "evento_prueba": cfg["etiquetas"]["evento_prueba"],
+    "pixeles_entrenamiento": len(muestras), "criterio_umbral": cfg["criterio_umbral"],
+    "modelo_elegido_por_validacion": MEJOR, "umbrales": umbrales,
+    "validacion_IoU": cv["IoU"].round(3).to_dict(), "prueba_IoU": te["IoU"].round(3).to_dict(),
+    "importancias": importancias,
+    "advertencia_dominio": "Sen1Floods11 S2 es L1C (techo de atmósfera); La Mojana es L2A (superficie).",
+}
+(OUT / "resumen_modelos.json").write_text(json.dumps(resumen, ensure_ascii=False, indent=2, default=float), encoding="utf-8")
+for k, v in importancias.items():
+    print(k, v)
+print(f"\nListo en {time.time() - T0:.0f} s. Archivos en {OUT}")

@@ -8,3 +8,4 @@ data/processed/ghost_atlas.gpkg
 data/satellite/*.tif
 !data/satellite/cambio_agua.tif
 data/models/*.joblib
+data/models/*.parquet

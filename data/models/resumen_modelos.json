@@ -1,0 +1,119 @@
+{
+  "recortes": 213,
+  "eventos_validacion": [
+    "Ghana",
+    "India",
+    "Mekong",
+    "Nigeria",
+    "Pakistan",
+    "Paraguay",
+    "Somalia",
+    "Spain",
+    "Sri-Lanka",
+    "USA"
+  ],
+  "evento_prueba": "Bolivia",
+  "pixeles_entrenamiento": 505191,
+  "criterio_umbral": "IoU",
+  "modelo_elegido_por_validacion": "rf",
+  "umbrales": {
+    "ndwi_0": {
+      "umbral": 0.0,
+      "k": 100,
+      "aprendido": false
+    },
+    "mndwi_0": {
+      "umbral": 0.0,
+      "k": 100,
+      "aprendido": false
+    },
+    "ndwi_umbral": {
+      "umbral": -0.04,
+      "k": 96,
+      "aprendido": true
+    },
+    "otsu_ndwi": {
+      "umbral": 0.5,
+      "k": 100,
+      "aprendido": false
+    },
+    "kmeans": {
+      "umbral": 0.5,
+      "k": 100,
+      "aprendido": false
+    },
+    "logistica": {
+      "umbral": 0.85,
+      "k": 170,
+      "aprendido": true
+    },
+    "rf": {
+      "umbral": 0.83,
+      "k": 166,
+      "aprendido": true
+    },
+    "hgb": {
+      "umbral": 0.9,
+      "k": 180,
+      "aprendido": true
+    },
+    "hgb_sin_contexto": {
+      "umbral": 0.895,
+      "k": 179,
+      "aprendido": true
+    }
+  },
+  "validacion_IoU": {
+    "rf": 0.86,
+    "hgb_sin_contexto": 0.851,
+    "hgb": 0.846,
+    "logistica": 0.786,
+    "ndwi_umbral": 0.72,
+    "ndwi_0": 0.692,
+    "mndwi_0": 0.639,
+    "kmeans": 0.313,
+    "otsu_ndwi": 0.258
+  },
+  "prueba_IoU": {
+    "rf": 0.311,
+    "hgb_sin_contexto": 0.784,
+    "hgb": 0.808,
+    "logistica": 0.8,
+    "ndwi_umbral": 0.822,
+    "ndwi_0": 0.832,
+    "mndwi_0": 0.557,
+    "kmeans": 0.448,
+    "otsu_ndwi": 0.429
+  },
+  "importancias": {
+    "logistica_coef_estandarizados": {
+      "blue": -0.4189999997615814,
+      "green": -1.5540000200271606,
+      "red": 2.5439999103546143,
+      "nir": 2.759999990463257,
+      "swir16": -3.8299999237060547,
+      "ndwi": 5.9070000648498535,
+      "mndwi": -0.6679999828338623,
+      "ndvi": 0.13600000739097595,
+      "ndwi_media5": -2.177999973297119,
+      "ndwi_desv5": 0.48899999260902405,
+      "mndwi_media5": 0.15700000524520874,
+      "mndwi_desv5": 0.1940000057220459
+    },
+    "rf_importancia_impureza": {
+      "blue": 0.016,
+      "green": 0.013,
+      "red": 0.016,
+      "nir": 0.047,
+      "swir16": 0.087,
+      "ndwi": 0.162,
+      "mndwi": 0.202,
+      "ndvi": 0.118,
+      "ndwi_media5": 0.044,
+      "ndwi_desv5": 0.038,
+      "mndwi_media5": 0.205,
+      "mndwi_desv5": 0.052
+    }
+  },
+  "advertencia_dominio": "Sen1Floods11 S2 es L1C (techo de atmósfera); La Mojana es L2A (superficie)."
+}

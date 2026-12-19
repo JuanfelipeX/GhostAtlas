@@ -10,7 +10,7 @@ satelitales Sentinel-2. Caso de estudio: **La Mojana**.
 
 ```
 config/   parámetros (zona, fechas, fuentes, umbrales)
-src/      los 4 pasos, en orden
+src/      los 4 pasos, en orden (+ modelos_agua.py: funciones del paso 3)
 docs/     diccionario de datos
 data/     entradas y resultados
 ```
@@ -41,6 +41,7 @@ En el repositorio están los resultados livianos:
 
 Lo pesado (descargas crudas, GeoPackage, imágenes completas, modelos entrenados) se regenera con los pasos.
 Columnas y advertencias: [docs/diccionario_datos.md](docs/diccionario_datos.md).
+Cómo se entrenan y evalúan los modelos: [docs/metodologia_modelos.md](docs/metodologia_modelos.md).
 
 | Fuente | Entidad |
 |---|---|

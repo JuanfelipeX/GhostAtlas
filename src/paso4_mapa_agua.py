@@ -49,23 +49,14 @@ def rgb(d):
 def detectar_agua(d, cfg, modelo):
     """Máscara de agua con el modelo elegido (los mismos del paso 3, ver paso3_modelos_agua.py)."""
     v = d["valido"]
-    if modelo == "ndwi_0":
+    if modelo == "ndwi_0":                       # no necesita haber corrido el paso 3
         return (d["ndwi"] > cfg["umbral_ndwi"]) & v
-    if modelo == "mndwi_0":
-        return (d["mndwi"] > cfg["umbral_ndwi"]) & v
-    from paso3_modelos_agua import FEATURES, kmeans_agua, otsu
-    if modelo == "otsu_ndwi":
-        return (d["ndwi"] > otsu(d["ndwi"][v])) & v
-    X = np.stack([d[f][v] for f in FEATURES], axis=1)
-    agua = np.zeros(v.shape, bool)
-    if modelo == "kmeans":
-        agua[v] = kmeans_agua(X, 42)
-        return agua
     import joblib
-    m = joblib.load(ROOT / cfg["modelos"]["salida"] / f"agua_{modelo}.joblib")
-    pred = np.concatenate([m.predict(X[i:i + 500_000]) for i in range(0, len(X), 500_000)])
-    agua[v] = pred.astype(bool)
-    return agua
+    import modelos_agua as ma
+    ruta = ROOT / cfg["modelos"]["salida"] / f"agua_{modelo}.joblib"
+    if not ruta.exists():
+        raise SystemExit(f"No existe {ruta}: corre primero python src/paso3_modelos_agua.py")
+    return ma.predecir_imagen(joblib.load(ruta), {b: d[b] for b in ma.BANDAS}, v)
 
 
 def main():
@@ -75,7 +66,7 @@ def main():
     cfg = yaml.safe_load((ROOT / "config" / "satelite.yaml").read_text(encoding="utf-8"))
     ap = argparse.ArgumentParser()
     ap.add_argument("--modelo", default=cfg.get("modelo_agua", "ndwi_0"),
-                    help="ndwi_0, mndwi_0, otsu_ndwi, kmeans, logistica, rf")
+                    help="cualquier modelo guardado por el paso 3: ndwi_0, mndwi_0, ndwi_umbral, otsu_ndwi, kmeans, logistica, rf, hgb")
     modelo = ap.parse_args().modelo
     carpeta = ROOT / cfg["salida"]
     rutas = sorted(carpeta.glob(f"{cfg['zona']['nombre'].lower().replace(' ', '_')}_*.tif"))

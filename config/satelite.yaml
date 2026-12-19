@@ -27,7 +27,7 @@ scl_invalido:
 scl_agua: 6                   # clasificación de agua propia de ESA: referencia, NO verdad absoluta
 
 umbral_ndwi: 0.0              # NDWI > umbral => agua (McFeeters 1996)
-modelo_agua: ndwi_0           # ndwi_0, mndwi_0, otsu_ndwi, kmeans, logistica, rf (ver paso 3)
+modelo_agua: ndwi_0           # ndwi_0 o cualquier modelo guardado por el paso 3 (p. ej. hgb)
 
 salida: data/satellite
 
@@ -43,7 +43,16 @@ modelos:
   # Sen1Floods11 S2 trae 13 bandas L1C (TOA). Índice (0-based) de las que usamos:
   bandas_s1f11: {blue: 1, green: 2, red: 3, nir: 7, swir16: 11}
   escala_s1f11: 10000
-  pixeles_por_recorte_entrenamiento: 4000
-  random_forest: {n_estimators: 150, max_depth: 14, min_samples_leaf: 5}
+  pixeles_por_clase_y_recorte: 1500     # muestreo balanceado: hasta 1500 de agua + 1500 de no agua
+  ventana_contexto: 5                   # vecindario 5×5 px (50 m) para media/desv. de NDWI y MNDWI
+  modelos_a_comparar: [ndwi_0, mndwi_0, ndwi_umbral, otsu_ndwi, kmeans, logistica, rf, hgb, hgb_sin_contexto]
+  hiperparametros:
+    rf:  {n_estimators: 100, max_depth: 16, min_samples_leaf: 5, max_features: sqrt}
+    hgb: {max_iter: 300, learning_rate: 0.1, max_leaf_nodes: 31, l2_regularization: 1.0, early_stopping: true}
+    red_neuronal: {ocultas: [16, 8], lr: 0.001, l2: 0.0001, lote: 1024, epocas: 60, paciencia: 8}
+  evento_validacion_red: Sri-Lanka      # evento que la red usa para la curva de validación y parar a tiempo
+  criterio_umbral: IoU                  # métrica que se maximiza al elegir el umbral (IoU o F2)
+  bins_umbral: 200                      # resolución de la búsqueda de umbral
+  bootstrap: 1000                       # remuestreos de recortes para los intervalos de confianza
   beta_f: 2                             # F-beta: recall pesa beta veces más (perder agua es peor)
   salida: data/models
