@@ -11,6 +11,7 @@ satelitales Sentinel-2. Caso de estudio: **La Mojana**.
 ```
 config/   parámetros (zona, fechas, fuentes, umbrales)
 src/      los 4 pasos, en orden (+ modelos_agua.py: funciones del paso 3)
+modelo_hf/ red neuronal lista para Hugging Face (pesos, config, inferencia, ficha)
 docs/     diccionario de datos
 data/     entradas y resultados
 ```
@@ -44,6 +45,7 @@ Lo pesado (descargas crudas, GeoPackage, imágenes completas, modelos entrenados
 Columnas y advertencias: [docs/diccionario_datos.md](docs/diccionario_datos.md).
 Cómo se entrenan y evalúan los modelos: [docs/metodologia_modelos.md](docs/metodologia_modelos.md).
 Cómo leer cada gráfica, número y decisión: [docs/como_leer_resultados.md](docs/como_leer_resultados.md).
+Resumen técnico en preguntas: [docs/panel_tecnico.md](docs/panel_tecnico.md).
 
 | Fuente | Entidad |
 |---|---|
@@ -63,4 +65,11 @@ python src/probar_modelo.py recorte --modelo hgb --id Bolivia_103757
 python src/probar_modelo.py visto-vs-no-visto --modelo hgb
 python src/probar_modelo.py problemas --modelo hgb          # 9 pruebas de cosas que pueden fallar
 python src/interpretar_modelos.py                           # qué variables usa cada modelo
+```
+
+## Evaluar solo en Bolivia y exportar el modelo
+
+```powershell
+python src/exportar_modelo.py     # pesos y config de la red -> modelo_hf/
+python src/evaluar_bolivia.py     # métricas de agua en Bolivia (no visto) y qué aprendió
 ```
