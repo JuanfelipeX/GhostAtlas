@@ -1,65 +1,53 @@
-# GHOST ATLAS — ¿Qué quedó bajo el agua?
+# GHOST ATLAS
 
-Análisis de inundaciones en Colombia que une **30 años de reportes de daños**, **huellas oficiales de
-inundación (IGAC)** e **imágenes satelitales Sentinel-2 antes/después**. Caso de estudio: **La Mojana**.
+**¿Qué quedó bajo el agua?** Inundaciones en Colombia con datos abiertos (IGAC, IDEAM, UNGRD) e imágenes
+satelitales Sentinel-2. Caso de estudio: **La Mojana**.
 
-> Prototipo de hackathon. No reemplaza los productos oficiales del IGAC, IDEAM o UNGRD.
-> Las zonas cubiertas por nubes se marcan como *sin información*, nunca como *seco*.
+> Prototipo de hackathon. No reemplaza los productos oficiales. Las zonas con nubes se marcan como
+> *sin información*, nunca como *seco*.
 
-## Instalación
+## Estructura
+
+```
+config/   parámetros (zona, fechas, fuentes, umbrales)
+src/      los 4 pasos, en orden
+docs/     diccionario de datos
+data/     entradas y resultados
+```
+
+## Uso
 
 ```powershell
-git clone <url-del-repo>
-cd GhostAtlas
 py -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## Flujo de trabajo
-
-| Paso | Comando | Resultado | Tiempo |
+| Paso | Comando | Qué hace | Resultado |
 |---|---|---|---|
-| 1. Base de datos consolidada | `python etl/build_database.py` | `data/processed/` (dataset municipio × año, eventos, GeoPackage) | ~20 min la 1.ª vez, ~5 min después |
-| 2. Imágenes satelitales | `python flood/s2_download.py` | `data/satellite/la_mojana_<fecha>.tif` (~60 MB c/u) | ~10 min |
-| 3. Mapa de agua antes/después | `python flood/water_change.py` | `cambio_agua.tif`, `antes_despues.png`, `resumen_agua.json` | <1 min |
+| 1 | `python src/paso1_base_datos.py` | Une 30 años de inundaciones (Excel + UNGRD) con IGAC e IDEAM por municipio | `data/processed/` |
+| 2 | `python src/paso2_descargar_satelite.py` | Descarga Sentinel-2 de La Mojana antes y después | `data/satellite/*.tif` |
+| 3 | `python src/paso3_modelos_agua.py` | Entrena y compara 6 modelos de agua con etiquetas reales (Sen1Floods11) | `data/models/` |
+| 4 | `python src/paso4_mapa_agua.py --modelo rf` | Mapa de agua nueva (inundación) antes vs. después | `data/satellite/antes_despues.png` |
 
-Los archivos pesados (descargas crudas, GeoPackage, imágenes satelitales) **no están en el repositorio**:
-cada quien los regenera con los comandos de arriba. Lo que sí está versionado:
+Cada paso se configura en `config/` y guarda sus descargas en `data/raw/`, para no repetirlas.
 
-- `data/processed/dataset_mpio_anio.csv` / `.parquet` — **dataset listo para modelar**
-- `data/processed/eventos_con_impacto.csv`, `resumen_etl.json`, `registros_no_emparejados.csv`
-- `data/satellite/cambio_agua.tif`, `antes_despues.png`, `resumen_agua.json`
-- `data/raw/datos_precipitaciones_inundaciones_1990_2020_colombia.xlsx` (fuente que no se puede descargar)
+## Datos
 
-## Estructura
+En el repositorio están los resultados livianos:
+- `data/processed/dataset_mpio_anio.csv`: municipio × año, listo para modelar.
+- `data/processed/eventos_con_impacto.csv`: cada inundación con sus daños.
+- Los mapas y resúmenes en `data/satellite/` y `data/models/`.
 
-```
-etl/            base de datos consolidada (config.yaml, build_database.py, DICCIONARIO_DATOS.md)
-flood/          análisis satelital (config.yaml, s2_download.py, water_change.py)
-data/           datos (ver arriba qué se versiona)
-app.py, *_engine.py, contracts.py, smoke_test.py   prototipo anterior: detección de personas con YOLO
-```
+Lo pesado (descargas crudas, GeoPackage, imágenes completas, modelos entrenados) se regenera con los pasos.
+Columnas y advertencias: [docs/diccionario_datos.md](docs/diccionario_datos.md).
 
-## Fuentes
-
-| Fuente | Entidad | Uso |
-|---|---|---|
-| Límites y pendiente municipal | IGAC | llave geográfica (DIVIPOLA) |
-| Inundaciones 1990–2020 (Excel) | compilado por el equipo | eventos y daños |
-| Emergencias 2021–2025 | UNGRD (datos.gov.co) | eventos y daños |
-| Áreas inundadas La Niña 1988/2000/2011/2012 | IGAC (ICDE) | huella observada |
-| Profundidad de inundación TR10 | IDEAM (datos.gov.co) | amenaza modelada |
-| Sentinel-2 L2A | ESA / Copernicus vía Earth Search (AWS) | agua antes/después |
-
-Detalle de tablas y columnas: [etl/DICCIONARIO_DATOS.md](etl/DICCIONARIO_DATOS.md).
-
-## Estado
-
-- [x] Base de datos consolidada (15.429 eventos, 1.121 municipios, 1990–2025)
-- [x] Mapa de agua antes/después en La Mojana (NDWI + máscara de nubes)
-- [ ] Ampliar la zona hacia el suroccidente (la inundación sale del recorte actual)
-- [ ] Comparar modelos de agua: NDWI vs Otsu vs regresión logística + métricas (IoU, F2, error de área)
-- [ ] Cruce con huella IGAC 2011, municipios y vías
-- [ ] Modelo de riesgo municipal con `dataset_mpio_anio`
-- [ ] App Streamlit con vista 3D
+| Fuente | Entidad |
+|---|---|
+| Límites y pendiente municipal | IGAC |
+| Inundaciones 1990–2020 (Excel) | compilado por el equipo |
+| Emergencias 2021–2025 | UNGRD (datos.gov.co) |
+| Áreas inundadas La Niña 1988/2000/2011/2012 | IGAC (ICDE) |
+| Profundidad de inundación TR10 | IDEAM (datos.gov.co) |
+| Imágenes Sentinel-2 L2A | ESA / Copernicus vía Earth Search (AWS) |
+| Etiquetas de agua hechas a mano | Sen1Floods11 (Cloud to Street) |

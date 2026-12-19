@@ -3,11 +3,11 @@
 Se construye con un solo comando, desde la raíz del repositorio:
 
 ```powershell
-.venv\Scripts\python.exe etl\build_database.py
+python src/paso1_base_datos.py
 ```
 
 Todos los parámetros (fuentes, años, tipos de evento, tolerancias, CRS) están en
-[`config.yaml`](config.yaml). Las descargas se guardan en `data/raw/`; para bajarlas de nuevo
+[`config/datos.yaml`](../config/datos.yaml). Las descargas se guardan en `data/raw/`; para bajarlas de nuevo
 se usa `--refrescar`.
 
 ## Salidas (`data/processed/`)
@@ -72,7 +72,7 @@ superpuestos se unen antes de medir, para no contar dos veces la misma área.
 
 ### `ideam_amenaza` (capa con geometría) e `ideam_amenaza_mpio`
 Profundidad **modelada** (no observada) para un periodo de retorno de 10 años en 35 centros poblados.
-`prof_min_m / prof_max_m / prof_repr_m` salen de los rangos definidos en `config.yaml`.
+`prof_min_m / prof_max_m / prof_repr_m` salen de los rangos definidos en `config/datos.yaml`.
 
 ### `dataset_mpio_anio`: tabla final para modelar
 | Grupo | Campos |

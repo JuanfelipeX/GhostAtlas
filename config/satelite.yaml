@@ -27,5 +27,23 @@ scl_invalido:
 scl_agua: 6                   # clasificación de agua propia de ESA: referencia, NO verdad absoluta
 
 umbral_ndwi: 0.0              # NDWI > umbral => agua (McFeeters 1996)
+modelo_agua: ndwi_0           # ndwi_0, mndwi_0, otsu_ndwi, kmeans, logistica, rf (ver paso 3)
 
 salida: data/satellite
+
+# --------------------------------------------------------------------------- paso 3: modelos de agua
+modelos:
+  etiquetas:
+    nombre: Sen1Floods11 (hand-labeled, Sentinel-2)
+    url_base: https://storage.googleapis.com/sen1floods11/v1.1/data/flood_events/HandLabeled
+    cache: data/raw/sen1floods11
+    max_recortes_por_evento: 20         # null = todos (446 recortes, ~1 GB)
+    evento_prueba: Bolivia              # nunca se usa para entrenar ni elegir umbrales
+    semilla: 42
+  # Sen1Floods11 S2 trae 13 bandas L1C (TOA). Índice (0-based) de las que usamos:
+  bandas_s1f11: {blue: 1, green: 2, red: 3, nir: 7, swir16: 11}
+  escala_s1f11: 10000
+  pixeles_por_recorte_entrenamiento: 4000
+  random_forest: {n_estimators: 150, max_depth: 14, min_samples_leaf: 5}
+  beta_f: 2                             # F-beta: recall pesa beta veces más (perder agua es peor)
+  salida: data/models
