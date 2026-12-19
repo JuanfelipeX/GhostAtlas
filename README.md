@@ -27,7 +27,7 @@ pip install -r requirements.txt
 |---|---|---|---|
 | 1 | `python src/paso1_base_datos.py` | Une 30 años de inundaciones (Excel + UNGRD) con IGAC e IDEAM por municipio | `data/processed/` |
 | 2 | `python src/paso2_descargar_satelite.py` | Descarga Sentinel-2 de La Mojana antes y después | `data/satellite/*.tif` |
-| 3 | `python src/paso3_modelos_agua.py` | Entrena y compara 6 modelos de agua con etiquetas reales (Sen1Floods11) | `data/models/` |
+| 3 | `python src/paso3_modelos_agua.py` | Entrena y compara 9 modelos de agua con etiquetas reales (Sen1Floods11) | `data/models/` |
 | 3b | `python src/paso3b_red_neuronal.py` | Red neuronal con backpropagation explícito | `data/models/` |
 | 4 | `python src/paso4_mapa_agua.py --modelo hgb` | Mapa de agua nueva (inundación) antes vs. después | `data/satellite/antes_despues.png` |
 
