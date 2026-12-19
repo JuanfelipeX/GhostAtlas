@@ -1,0 +1,14 @@
+ultralytics
+streamlit
+opencv-python-headless
+numpy
+pandas
+pillow
+# Integrante 2 (geoespacial)
+rasterio
+geopandas
+# ETL de datos (etl/build_database.py)
+pyyaml
+openpyxl
+pyarrow
+requests

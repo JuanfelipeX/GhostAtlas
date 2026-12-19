@@ -1,0 +1,28 @@
+{
+  "zona": "La Mojana",
+  "fecha_antes": "2021-07-07",
+  "fecha_despues": "2022-02-22",
+  "umbral_ndwi": 0.0,
+  "hectareas_por_pixel": 0.04,
+  "antes": {
+    "pct_valido": 95.4,
+    "agua_ndwi_ha": 12724,
+    "agua_mndwi_ha": 14930,
+    "agua_scl_esa_ha": 12542,
+    "iou_ndwi_vs_scl": 0.846
+  },
+  "despues": {
+    "pct_valido": 81.0,
+    "agua_ndwi_ha": 13199,
+    "agua_mndwi_ha": 16166,
+    "agua_scl_esa_ha": 12208,
+    "iou_ndwi_vs_scl": 0.8
+  },
+  "cambio_ha": {
+    "seco": 221410,
+    "agua_permanente": 8664,
+    "agua_nueva_inundacion": 3988,
+    "agua_retirada": 3477,
+    "sin_informacion": 67163
+  }
+}

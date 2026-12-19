@@ -1,0 +1,133 @@
+# GHOST FLOOD — configuración del ETL
+# Todo lo que cambia el dataset final está aquí. El código no tiene valores fijos.
+
+salida:
+  gpkg: data/processed/ghost_flood.gpkg          # base de datos normalizada (SQLite + geometrías)
+  carpeta: data/processed                        # CSV / Parquet del dataset consolidado
+  cache: data/raw                                # descargas, para no repetirlas
+
+crs:
+  geografico: EPSG:4326                          # WGS84, para guardar y visualizar
+  metrico: EPSG:9377                             # MAGNA-SIRGAS Origen Nacional, para calcular áreas
+
+periodo:
+  anio_inicio: 1990
+  anio_fin: 2025
+
+# Tipos de evento que cuentan como inundación (nombres ya normalizados: sin tildes, mayúsculas)
+eventos_inundacion:
+  - INUNDACION
+  # - CRECIENTE SUBITA        # descomentar para incluir crecientes súbitas
+  # - AVENIDA TORRENCIAL
+
+# --------------------------------------------------------------------------- fuentes
+municipios:
+  nombre: Límites municipales (MGN, vigencia 2021)
+  entidad: IGAC
+  url: https://mapas.igac.gov.co/server/rest/services/ObservatorioInmobiliario/MunicipiosOIC/FeatureServer/1
+  campos: {divipola: mpio_cdpmp, dpto_cod: dpto_ccdgo, departamento: dpto_cnmbr, municipio: mpio_cnmbr, area_km2: mpio_narea}
+  simplificar_grados: 0.0003                      # ~30 m; 0 = geometría completa
+  pendiente_url: https://mapas.igac.gov.co/server/rest/services/ordenamientoterritorial/pendientepromediomunicipio/MapServer/0
+  pendiente_campos: {divipola: CODIGO, pendiente_prom: PEND_PROME}
+
+excel:
+  nombre: Inundaciones y precipitación 1990-2020
+  entidad: Compilado por el equipo (fuente original por fila en columna FUENTE)
+  ruta: data/raw/datos_precipitaciones_inundaciones_1990_2020_colombia.xlsx
+  anios: [1990, 2020]
+  # columna canónica -> columna del Excel
+  columnas:
+    fecha: FECHA
+    departamento: DEPARTAMENTO
+    municipio: MUNICIPIO
+    evento: EVENTO
+    divipola: DIVIPOLA
+    precip_max_reportada: "Valor máximo de precipitación (ml)"
+    muertos: MUERTOS
+    heridos: HERIDOS
+    desaparecidos: DESAPA.
+    personas: PERSONAS
+    familias: FAMILIAS
+    viv_destruidas: VIV.DESTRU.
+    viv_averiadas: VIV.AVER.
+    vias: VIAS
+    puentes_vehiculares: PTES.VEHIC.
+    puentes_peatonales: PTES.PEAT.
+    acueductos: ACUED.
+    alcantarillados: ALCANT.
+    centros_salud: C. SALUD
+    centros_educativos: C.EDUCAT.
+    centros_comunitarios: C.COMUNIT.
+    hectareas: HECTAREAS
+    otros: OTROS
+    fuente_original: FUENTE
+
+ungrd:
+  entidad: UNGRD
+  # Se toman solo los años que el Excel no cubre, para no duplicar eventos.
+  datasets:
+    - {id: wwkg-r6te, nombre: Emergencias UNGRD 2019-2022, anios: [2021, 2022]}
+    - {id: rgre-6ak4, nombre: Emergencias UNGRD 2023-2024, anios: [2023, 2024]}
+    - {id: 2343-nuqp, nombre: Emergencias UNGRD V2 (2025), anios: [2025, 2025]}
+  # columna canónica -> nombres posibles en los distintos datasets (se usa el primero que exista)
+  columnas:
+    fecha: [fecha]
+    departamento: [departamento]
+    municipio: [municipio]
+    evento: [evento]
+    divipola: [divipola, codificaci_n_segun_divipola]
+    muertos: [fallecidos, muertos]
+    heridos: [heridos]
+    desaparecidos: [desaparecidos, desapa]
+    personas: [personas]
+    familias: [familias]
+    viv_destruidas: [viviendas_destruidas, viv_destru]
+    viv_averiadas: [viviendas_averiadas, viv_aver]
+    vias: [vias]
+    puentes_vehiculares: [puentes_vehiculares, ptes_vehic]
+    puentes_peatonales: [puentes_peatonales, ptes_peat]
+    acueductos: [acueductos, acued]
+    alcantarillados: [alcantarillados, alcant]
+    centros_salud: [centros_de_salud, c_salud]
+    centros_educativos: [centros_educativos, c_educat]
+    centros_comunitarios: [centros_comunitarios, c_comunit]
+    hectareas: [hectareas]
+    otros: [otros]
+    fuente_original: [comentarios]
+
+igac_nina:
+  nombre: Áreas afectadas por inundación, fenómeno La Niña (1:100.000)
+  entidad: IGAC
+  url: https://mapas.igac.gov.co/server/rest/services/ambiente/areasafectadasinundacionnina/MapServer
+  capas: {0: 1988, 1: 2000, 2: 2011, 3: 2012}     # id de capa -> año (tomado del nombre de la capa)
+  simplificar_grados: 0.0002                      # ~20 m, dentro del error de la escala 1:100.000
+
+ideam:
+  nombre: Profundidad de inundación, periodo de retorno 10 años, 35 centros poblados (1:2.000)
+  entidad: IDEAM
+  url: https://www.datos.gov.co/resource/pub6-rkgp.geojson
+  periodo_retorno_anios: 10
+  # rango -> [profundidad mínima, profundidad máxima, profundidad representativa] en metros
+  profundidades:
+    "< 0.5": [0.0, 0.5, 0.25]
+    "0.5 - 1.0": [0.5, 1.0, 0.75]
+    "1.0 - 1.5": [1.0, 1.5, 1.25]
+    "> 1.5": [1.5, null, 1.75]
+
+# --------------------------------------------------------------------------- emparejamiento
+emparejamiento:
+  similitud_minima_nombre: 0.85                   # difflib, para nombres de municipio con errores
+  alias_departamento:                             # nombre normalizado -> código DANE
+    BOGOTA: "11"
+    BOGOTA D C: "11"
+    SAN ANDRES: "88"
+    ARCHIPIELAGO DE SAN ANDRES: "88"
+    SAN ANDRES PROVIDENCIA Y SANTA CATALINA: "88"
+    ARCHIPIELAGO DE SAN ANDRES PROVIDENCIA Y SANTA CATALINA: "88"
+    NORTE SANTANDER: "54"
+    VALLE: "76"
+  valores_sin_cifra: ["YES", "SI", "X"]           # el evento reportó afectación pero sin número (entre comillas: YAML lee YES como booleano)
+
+# --------------------------------------------------------------------------- dataset final
+dataset:
+  ventana_historial_anios: 5                      # eventos en los N años previos (sin incluir el año actual)

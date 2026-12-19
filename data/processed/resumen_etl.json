@@ -1,0 +1,25 @@
+{
+  "municipios": 1121,
+  "eventos": 15429,
+  "eventos_por_fuente": {
+    "EXCEL": 12019,
+    "UNGRD_wwkg-r6te": 1686,
+    "UNGRD_rgre-6ak4": 1039,
+    "UNGRD_2343-nuqp": 685
+  },
+  "metodo_emparejamiento": {
+    "codigo": 15038,
+    "nombre": 348,
+    "codigo_nombre_distinto": 43
+  },
+  "no_emparejados": 109,
+  "igac_poligonos_por_anio": {
+    "1988": 10988,
+    "2000": 11724,
+    "2011": 2517,
+    "2012": 2817
+  },
+  "ideam_poligonos": 31705,
+  "dataset_filas": 40356,
+  "filas_con_inundacion": 9381
+}
