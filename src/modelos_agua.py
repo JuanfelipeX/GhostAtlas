@@ -509,6 +509,65 @@ class RedNeuronal:
         p, _ = self._adelante((np.asarray(X, np.float32) - self.media) / self.desv)
         return np.stack([1 - p, p], axis=1)
 
+    def gradiente_entrada(self, X):
+        """∂p/∂x: cuánto sube la probabilidad de agua si una variable sube 1 desviación estándar.
+
+        Es el mismo backprop de _atras, pero empieza en p (no en la pérdida) y llega hasta la
+        entrada en vez de quedarse en los pesos:
+          ∂p/∂z_salida = p(1−p)          (derivada de la sigmoide)
+          δ_k = (δ_{k+1}·W_{k+1}ᵀ) ⊙ ReLU'(z_k)
+          ∂p/∂x = δ_1·W_1ᵀ
+        Signo + : la variable empuja hacia "agua". Cerca de p = 0 o p = 1 la sigmoide se satura y
+        el gradiente tiende a 0 (el modelo ya está seguro); por eso conviene mirarlo cerca del umbral.
+        """
+        p, cache = self._adelante((np.asarray(X, np.float32) - self.media) / self.desv)
+        d = (p * (1 - p))[:, None]
+        for i in reversed(range(len(self.W))):
+            d = d @ self.W[i].T
+            if i > 0:
+                d = d * (cache[i - 1][1] > 0)
+        return d, p                     # d está en unidades de "por 1 desviación estándar"
+
+
+# =========================================================================== J. FIGURAS
+def color_real(capas):
+    """RGB con resta de objeto oscuro: a cada banda se le resta su 1 % más oscuro (la neblina de la
+    atmósfera, que tiñe todo de azul-verde) y las tres se escalan con un mismo máximo, para no deformar
+    el balance de color."""
+    rgb = np.dstack([capas[b] - np.nanpercentile(capas[b], 1) for b in ("red", "green", "blue")])
+    hi = np.nanpercentile(rgb, 99)
+    return np.nan_to_num(np.clip(rgb / max(hi, 1e-6), 0, 1) ** 0.8)
+
+
+def figura_caracteristicas(cfg, cid, ventana, ruta):
+    """Panel de un recorte: color real, etiqueta y las variables que ve el modelo."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+    capas, y = cargar_recorte(cfg, cid)
+    v = mascara_valida(capas)
+    F, nombres = calcular_caracteristicas(capas, v, ventana)
+
+    def img(col):
+        out = np.full(v.shape, np.nan, np.float32)
+        out[v] = F[:, nombres.index(col)]
+        return out
+
+    fig, ax = plt.subplots(2, 3, figsize=(15, 10))
+    ax[0, 0].imshow(color_real(capas)); ax[0, 0].set_title(f"Color real · {cid}")
+    ax[0, 1].imshow(y + 1, cmap=ListedColormap(["#bdbdbd", "#e9e4d4", "#1f5fa8"]), vmin=0, vmax=2, interpolation="nearest")
+    ax[0, 1].set_title("Etiqueta a mano: azul agua · beige no agua · gris sin etiqueta")
+    paneles = [(ax[0, 2], "ndwi", "RdBu", (-0.6, 0.6), "NDWI: azul > 0 = agua abierta"),
+               (ax[1, 0], "mndwi", "RdBu", (-0.6, 0.6), "MNDWI: azul > 0 = agua (también turbia)"),
+               (ax[1, 1], f"ndwi_media{ventana}", "RdBu", (-0.6, 0.6), f"NDWI promedio {ventana}×{ventana}: suaviza"),
+               (ax[1, 2], f"ndwi_desv{ventana}", "magma", (0, 0.3), f"Desviación NDWI {ventana}×{ventana}: brilla en BORDES")]
+    for a, col, cm, lim, t in paneles:
+        im = a.imshow(img(col), cmap=cm, vmin=lim[0], vmax=lim[1]); a.set_title(t)
+        fig.colorbar(im, ax=a, fraction=0.046)
+    for a in ax.flat:
+        a.set_xticks([]); a.set_yticks([])
+    fig.suptitle("GHOST ATLAS · Lo que ve el modelo en cada píxel (escala de color: −0,6 a 0,6 en índices)")
+    fig.tight_layout(); fig.savefig(ruta, dpi=90); plt.close(fig)
+
 
 # =========================================================================== H. IMAGEN NUEVA
 def predecir_imagen(paquete, capas, valido):

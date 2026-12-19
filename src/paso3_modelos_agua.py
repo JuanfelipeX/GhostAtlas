@@ -89,30 +89,7 @@ pix, ctx = ma.nombres_caracteristicas(VENTANA)
 print(f"Del píxel ({len(pix)}): {', '.join(pix)}")
 print(f"De su vecindario {VENTANA}×{VENTANA} ({len(ctx)}): {', '.join(ctx)}")
 ej = inv[(inv["conjunto"] == "entrenamiento") & inv["pct_agua"].between(20, 50)].sort_values("pct_etiquetado").iloc[-1]
-capas, y = ma.cargar_recorte(cfg, ej["id"])
-v = ma.mascara_valida(capas)
-F, nombres = ma.calcular_caracteristicas(capas, v, VENTANA)
-
-
-def a_imagen(col):
-    img = np.full(v.shape, np.nan, np.float32)
-    img[v] = F[:, nombres.index(col)]
-    return img
-
-
-rgb = np.dstack([capas["red"], capas["green"], capas["blue"]])
-rgb = np.nan_to_num(np.clip(rgb / np.nanpercentile(rgb, 98), 0, 1))
-fig, ax = plt.subplots(2, 3, figsize=(15, 10))
-ax[0, 0].imshow(rgb); ax[0, 0].set_title(f"Color real · {ej['id']}")
-ax[0, 1].imshow(np.ma.masked_less(y, 0), cmap="Blues", vmin=0, vmax=1)
-ax[0, 1].set_title("Etiqueta a mano (azul = agua, blanco = sin etiqueta)")
-for a, col, cm, lim in [(ax[0, 2], "ndwi", "RdBu", (-0.6, 0.6)), (ax[1, 0], "mndwi", "RdBu", (-0.6, 0.6)),
-                        (ax[1, 1], f"ndwi_media{VENTANA}", "RdBu", (-0.6, 0.6)), (ax[1, 2], f"ndwi_desv{VENTANA}", "magma", (0, 0.3))]:
-    im = a.imshow(a_imagen(col), cmap=cm, vmin=lim[0], vmax=lim[1]); a.set_title(col); fig.colorbar(im, ax=a, fraction=0.046)
-for a in ax.flat:
-    a.set_xticks([]); a.set_yticks([])
-fig.suptitle("GHOST ATLAS · Características de un recorte de entrenamiento")
-fig.tight_layout(); fig.savefig(OUT / "ejemplo_caracteristicas.png", dpi=90); plt.close(fig)
+ma.figura_caracteristicas(cfg, ej["id"], VENTANA, OUT / "ejemplo_caracteristicas.png")
 print(f"Ejemplo guardado: {OUT / 'ejemplo_caracteristicas.png'}")
 
 # %% 3.4 Muestras de entrenamiento balanceadas

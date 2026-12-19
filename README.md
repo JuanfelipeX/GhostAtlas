@@ -28,7 +28,8 @@ pip install -r requirements.txt
 | 1 | `python src/paso1_base_datos.py` | Une 30 años de inundaciones (Excel + UNGRD) con IGAC e IDEAM por municipio | `data/processed/` |
 | 2 | `python src/paso2_descargar_satelite.py` | Descarga Sentinel-2 de La Mojana antes y después | `data/satellite/*.tif` |
 | 3 | `python src/paso3_modelos_agua.py` | Entrena y compara 6 modelos de agua con etiquetas reales (Sen1Floods11) | `data/models/` |
-| 4 | `python src/paso4_mapa_agua.py --modelo rf` | Mapa de agua nueva (inundación) antes vs. después | `data/satellite/antes_despues.png` |
+| 3b | `python src/paso3b_red_neuronal.py` | Red neuronal con backpropagation explícito | `data/models/` |
+| 4 | `python src/paso4_mapa_agua.py --modelo hgb` | Mapa de agua nueva (inundación) antes vs. después | `data/satellite/antes_despues.png` |
 
 Cada paso se configura en `config/` y guarda sus descargas en `data/raw/`, para no repetirlas.
 
@@ -42,6 +43,7 @@ En el repositorio están los resultados livianos:
 Lo pesado (descargas crudas, GeoPackage, imágenes completas, modelos entrenados) se regenera con los pasos.
 Columnas y advertencias: [docs/diccionario_datos.md](docs/diccionario_datos.md).
 Cómo se entrenan y evalúan los modelos: [docs/metodologia_modelos.md](docs/metodologia_modelos.md).
+Cómo leer cada gráfica, número y decisión: [docs/como_leer_resultados.md](docs/como_leer_resultados.md).
 
 | Fuente | Entidad |
 |---|---|
@@ -52,3 +54,13 @@ Cómo se entrenan y evalúan los modelos: [docs/metodologia_modelos.md](docs/met
 | Profundidad de inundación TR10 | IDEAM (datos.gov.co) |
 | Imágenes Sentinel-2 L2A | ESA / Copernicus vía Earth Search (AWS) |
 | Etiquetas de agua hechas a mano | Sen1Floods11 (Cloud to Street) |
+
+## Probar e interpretar los modelos
+
+```powershell
+python src/probar_modelo.py listar                          # qué recortes vio cada modelo
+python src/probar_modelo.py recorte --modelo hgb --id Bolivia_103757
+python src/probar_modelo.py visto-vs-no-visto --modelo hgb
+python src/probar_modelo.py problemas --modelo hgb          # 9 pruebas de cosas que pueden fallar
+python src/interpretar_modelos.py                           # qué variables usa cada modelo
+```
