@@ -1,6 +1,6 @@
-"""Paso 1a — Descarga recortes Sentinel-2 L2A de la zona de estudio (solo la ventana, no la escena completa).
+"""Paso 2 — Descarga recortes Sentinel-2 L2A de la zona de estudio (solo la ventana, no la escena completa).
 
-Uso:  python flood/s2_download.py
+Uso:  python src/paso2_descargar_satelite.py
 Salida: data/satellite/<zona>_<fecha>.tif  (bandas: blue, green, red, nir, swir16, scl)
 """
 import json
@@ -22,7 +22,7 @@ os.environ.setdefault("AWS_NO_SIGN_REQUEST", "YES")
 
 
 def cargar_config():
-    return yaml.safe_load((ROOT / "flood" / "config.yaml").read_text(encoding="utf-8"))
+    return yaml.safe_load((ROOT / "config" / "satelite.yaml").read_text(encoding="utf-8"))
 
 
 def item_stac(cfg, item_id):

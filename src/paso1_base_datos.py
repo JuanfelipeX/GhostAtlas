@@ -1,8 +1,8 @@
 """GHOST ATLAS — construye la base de datos normalizada y el dataset consolidado.
 
 Uso (desde la raíz del repositorio):
-    python etl/build_database.py                 # usa etl/config.yaml
-    python etl/build_database.py --refrescar     # vuelve a descargar todo
+    python src/paso1_base_datos.py                 # usa config/datos.yaml
+    python src/paso1_base_datos.py --refrescar     # vuelve a descargar todo
 
 Fuentes: IGAC (municipios, pendiente, La Niña), Excel 1990-2020, UNGRD 2021-2025, IDEAM.
 Salida:  data/processed/ghost_atlas.gpkg  +  dataset_mpio_anio.csv / .parquet
@@ -379,7 +379,7 @@ def escribir(cfg, tablas_geo: dict, tablas: dict):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default=str(ROOT / "etl" / "config.yaml"))
+    ap.add_argument("--config", default=str(ROOT / "config" / "datos.yaml"))
     ap.add_argument("--refrescar", action="store_true", help="ignora la caché y descarga de nuevo")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)

@@ -1,0 +1,12 @@
+conjunto,evento,recortes,px_etiquetados,px_agua,recortes_sin_agua,pct_agua
+entrenamiento,Ghana,20,2774464,27368,13,1.0
+entrenamiento,India,20,4403915,295461,0,6.7
+entrenamiento,Mekong,20,4765427,980243,1,20.6
+entrenamiento,Nigeria,18,4043143,948327,0,23.5
+entrenamiento,Pakistan,20,3740390,342583,6,9.2
+entrenamiento,Paraguay,20,5038523,534880,2,10.6
+entrenamiento,Somalia,20,4185733,244096,4,5.8
+entrenamiento,Spain,20,5107166,755924,0,14.8
+entrenamiento,Sri-Lanka,20,4678299,333275,1,7.1
+entrenamiento,USA,20,5095578,298147,0,5.9
+prueba,Bolivia,15,2853084,452643,0,15.9

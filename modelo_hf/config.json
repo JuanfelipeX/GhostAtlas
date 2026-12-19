@@ -1,0 +1,70 @@
+{
+  "nombre": "ghost-atlas-agua",
+  "tarea": "segmentación binaria de agua por píxel en imágenes Sentinel-2",
+  "arquitectura": [
+    12,
+    16,
+    8,
+    1
+  ],
+  "activaciones": [
+    "relu",
+    "relu",
+    "sigmoide"
+  ],
+  "parametros": 353,
+  "caracteristicas": [
+    "blue",
+    "green",
+    "red",
+    "nir",
+    "swir16",
+    "ndwi",
+    "mndwi",
+    "ndvi",
+    "ndwi_media5",
+    "ndwi_desv5",
+    "mndwi_media5",
+    "mndwi_desv5"
+  ],
+  "bandas": [
+    "blue",
+    "green",
+    "red",
+    "nir",
+    "swir16"
+  ],
+  "ventana_contexto": 5,
+  "umbral": 0.895,
+  "entrada": "reflectancia 0–1 (DN / 10000); entrenado con Sentinel-2 L1C (techo de atmósfera)",
+  "entrenamiento": {
+    "datos": "Sen1Floods11 v1.1, recortes etiquetados a mano (HandLabeled S2)",
+    "eventos_entrenamiento": [
+      "Ghana",
+      "India",
+      "Mekong",
+      "Nigeria",
+      "Pakistan",
+      "Paraguay",
+      "Somalia",
+      "Spain",
+      "USA"
+    ],
+    "evento_validacion": "Sri-Lanka",
+    "evento_prueba_no_visto": "Bolivia",
+    "pixeles_entrenamiento": 450822,
+    "muestreo": "balanceado, hasta 1500 px por clase y recorte",
+    "perdida": "entropía cruzada binaria + L2",
+    "optimizador": "Adam (beta1 0.9, beta2 0.999)",
+    "tasa_aprendizaje": 0.001,
+    "l2": 0.0001,
+    "lote": 1024,
+    "epocas_max": 60,
+    "paciencia": 8,
+    "epocas_corridas": 22,
+    "epoca_elegida": 14,
+    "umbral_elegido_en": "recortes completos de Sri-Lanka, maximizando IoU",
+    "error_verificacion_gradiente": 3.7603040376614e-10,
+    "semilla": 42
+  }
+}

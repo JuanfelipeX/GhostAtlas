@@ -1,0 +1,39 @@
+{
+  "arquitectura": [
+    12,
+    16,
+    8,
+    1
+  ],
+  "parametros": 353,
+  "epocas_corridas": 22,
+  "epoca_elegida": 14,
+  "umbral": 0.895,
+  "error_gradiente_max": 3.7603040376614e-10,
+  "metricas": {
+    "visto (entrenamiento)": {
+      "IoU": 0.811,
+      "F2": 0.876,
+      "precision": 0.93,
+      "recall": 0.863,
+      "MCC": 0.878,
+      "error_area_pct": -7.206
+    },
+    "validación Sri-Lanka": {
+      "IoU": 0.829,
+      "F2": 0.894,
+      "precision": 0.929,
+      "recall": 0.885,
+      "MCC": 0.9,
+      "error_area_pct": -4.654
+    },
+    "prueba Bolivia": {
+      "IoU": 0.829,
+      "F2": 0.903,
+      "precision": 0.911,
+      "recall": 0.901,
+      "MCC": 0.889,
+      "error_area_pct": -1.071
+    }
+  }
+}
