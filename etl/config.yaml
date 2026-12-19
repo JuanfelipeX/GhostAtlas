@@ -1,8 +1,8 @@
-# GHOST FLOOD — configuración del ETL
+# GHOST ATLAS — configuración del ETL
 # Todo lo que cambia el dataset final está aquí. El código no tiene valores fijos.
 
 salida:
-  gpkg: data/processed/ghost_flood.gpkg          # base de datos normalizada (SQLite + geometrías)
+  gpkg: data/processed/ghost_atlas.gpkg          # base de datos normalizada (SQLite + geometrías)
   carpeta: data/processed                        # CSV / Parquet del dataset consolidado
   cache: data/raw                                # descargas, para no repetirlas
 

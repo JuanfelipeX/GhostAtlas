@@ -112,7 +112,7 @@ def main():
     ax[1, 2].text(0, 0.5, txt, family="monospace", fontsize=13, va="center")
     for x in ax.flat[:5]:
         x.set_xticks([]); x.set_yticks([])
-    fig.suptitle(f"GHOST FLOOD · {cfg['zona']['nombre']}", fontsize=18)
+    fig.suptitle(f"GHOST ATLAS · {cfg['zona']['nombre']}", fontsize=18)
     fig.tight_layout()
     fig.savefig(carpeta / "antes_despues.png", dpi=90)
 

@@ -1,4 +1,4 @@
-# GHOST FLOOD — ¿Qué quedó bajo el agua?
+# GHOST ATLAS — ¿Qué quedó bajo el agua?
 
 Análisis de inundaciones en Colombia que une **30 años de reportes de daños**, **huellas oficiales de
 inundación (IGAC)** e **imágenes satelitales Sentinel-2 antes/después**. Caso de estudio: **La Mojana**.
@@ -10,7 +10,7 @@ inundación (IGAC)** e **imágenes satelitales Sentinel-2 antes/después**. Caso
 
 ```powershell
 git clone <url-del-repo>
-cd GhostEye
+cd GhostAtlas
 py -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt

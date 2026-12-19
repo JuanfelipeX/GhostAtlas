@@ -1,4 +1,4 @@
-"""GHOST EYE — dashboard (Integrante 3). Ejecutar: streamlit run app.py"""
+"""GHOST ATLAS — dashboard (Integrante 3). Ejecutar: streamlit run app.py"""
 import json
 from io import BytesIO
 
@@ -10,8 +10,8 @@ import geo_engine
 import report_engine
 import vision_engine
 
-st.set_page_config(page_title="GHOST EYE", page_icon="🛰️", layout="wide")
-st.title("🛰️ GHOST EYE")
+st.set_page_config(page_title="GHOST ATLAS", page_icon="🛰️", layout="wide")
+st.title("🛰️ GHOST ATLAS")
 st.caption("Búsqueda y rescate asistida por Computer Vision · prototipo experimental")
 st.warning(report_engine.DISCLAIMER)
 
@@ -96,10 +96,10 @@ with t5:
     buf = BytesIO()
     Image.fromarray(vis["annotated_image"]).save(buf, format="PNG")
     d1, d2, d3, d4 = st.columns(4)
-    d1.download_button("Imagen anotada (PNG)", buf.getvalue(), "ghost_eye.png", "image/png")
-    d2.download_button("Informe (Markdown)", md, "ghost_eye_informe.md", "text/markdown")
+    d1.download_button("Imagen anotada (PNG)", buf.getvalue(), "ghost_atlas.png", "image/png")
+    d2.download_button("Informe (Markdown)", md, "ghost_atlas_informe.md", "text/markdown")
     d3.download_button("Informe (JSON)", json.dumps(report, ensure_ascii=False, indent=2, default=str),
-                       "ghost_eye_informe.json", "application/json")
+                       "ghost_atlas_informe.json", "application/json")
     d4.download_button("Detecciones (GeoJSON)",
                        json.dumps(geo_engine.to_geojson(geo, vis["detections"])),
-                       "ghost_eye.geojson", "application/geo+json")
+                       "ghost_atlas.geojson", "application/geo+json")

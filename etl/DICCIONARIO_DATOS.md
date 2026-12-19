@@ -1,6 +1,6 @@
-# GHOST FLOOD — Base de datos consolidada
+# GHOST ATLAS — Base de datos consolidada
 
-Se construye con un solo comando, desde la carpeta `GhostEye`:
+Se construye con un solo comando, desde la raíz del repositorio:
 
 ```powershell
 .venv\Scripts\python.exe etl\build_database.py
@@ -14,7 +14,7 @@ se usa `--refrescar`.
 
 | Archivo | Contenido |
 |---|---|
-| `ghost_flood.gpkg` | Base normalizada. Se abre en QGIS, con GeoPandas (`gpd.read_file(..., layer=...)`) o como SQLite |
+| `ghost_atlas.gpkg` | Base normalizada. Se abre en QGIS, con GeoPandas (`gpd.read_file(..., layer=...)`) o como SQLite |
 | `dataset_mpio_anio.csv` / `.parquet` | **Dataset consolidado para modelar**: una fila por municipio y año |
 | `eventos_con_impacto.csv` | Cada inundación reportada con sus daños |
 | `registros_no_emparejados.csv` | Registros que no se pudieron asignar a un municipio (para revisión manual) |

@@ -15,6 +15,6 @@ data/geospatial/
 # Datos pesados: se regeneran con los scripts (ver README)
 data/raw/*
 !data/raw/datos_precipitaciones_inundaciones_1990_2020_colombia.xlsx
-data/processed/ghost_flood.gpkg
+data/processed/ghost_atlas.gpkg
 data/satellite/*.tif
 !data/satellite/cambio_agua.tif

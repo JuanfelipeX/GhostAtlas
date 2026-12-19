@@ -93,7 +93,7 @@ def generate_report(detections, geo_result, image_metadata):
 def report_markdown(report):
     s = report["summary"]
     lines = [
-        "# GHOST EYE — Informe de revisión",
+        "# GHOST ATLAS — Informe de revisión",
         f"Generado: {report['generated_at']}  ",
         f"Imagen: {report['image'].get('filename', '-')}  ",
         f"Modelo: {report['image'].get('weights', '-')} · umbral {report['image'].get('conf', '-')}",

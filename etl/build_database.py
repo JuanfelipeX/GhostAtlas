@@ -1,11 +1,11 @@
-"""GHOST FLOOD — construye la base de datos normalizada y el dataset consolidado.
+"""GHOST ATLAS — construye la base de datos normalizada y el dataset consolidado.
 
-Uso (desde la carpeta GhostEye):
+Uso (desde la raíz del repositorio):
     python etl/build_database.py                 # usa etl/config.yaml
     python etl/build_database.py --refrescar     # vuelve a descargar todo
 
 Fuentes: IGAC (municipios, pendiente, La Niña), Excel 1990-2020, UNGRD 2021-2025, IDEAM.
-Salida:  data/processed/ghost_flood.gpkg  +  dataset_mpio_anio.csv / .parquet
+Salida:  data/processed/ghost_atlas.gpkg  +  dataset_mpio_anio.csv / .parquet
 """
 import argparse
 import difflib
